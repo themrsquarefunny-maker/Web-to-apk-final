@@ -1,0 +1,31 @@
+name: Compilar APK Builder
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descomprimir fuentes
+        run: if [ -f apkbuilder.zip ]; then unzip -o apkbuilder.zip -x '.github/*'; fi
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Pruebas y Debug
+        run: gradle :importer:test :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: apkbuilder-debug, path: app/build/outputs/apk/debug/*.apk }
+      - name: Release firmado
+        if: env.KEYSTORE_BASE64 != ''
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          KEYSTORE_FILE="$RUNNER_TEMP/release.jks" gradle :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        if: env.KEYSTORE_BASE64 != ''
+        with: { name: apkbuilder-release, path: app/build/outputs/apk/release/*.apk }
